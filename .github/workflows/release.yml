@@ -1,0 +1,59 @@
+name: Release
+
+on:
+  push:
+    branches: [diamoerp]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: github.repository == 'diamorafaela/builder' && github.ref == 'refs/heads/diamoerp'
+    runs-on: ubuntu-latest
+    outputs:
+      released: ${{ steps.semantic_release.outputs.released }}
+      commit_sha: ${{ steps.semantic_release.outputs.commit_sha }}
+    concurrency:
+      group: release-${{ github.ref_name }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.ref_name }}
+          token: ${{ secrets.GH_TOKEN }}
+          fetch-depth: 0
+
+      - name: Reset to workflow SHA
+        run: git reset --hard ${{ github.sha }}
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install python-semantic-release
+        run: pip install "python-semantic-release==10.6.1" "gitpython<3.1.60"
+
+      - name: Run semantic-release
+        id: semantic_release
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+        run: semantic-release -v version --push --vcs-release
+
+  publish-marketplace:
+    needs: release
+    if: github.ref == 'refs/heads/diamoerp' && needs.release.outputs.released == 'true'
+    uses: diamorafaela/marketplace/.github/workflows/publish-release.yml@diamoerp
+    with:
+      app: builder
+      branch: diamoerp
+      commit: ${{ needs.release.outputs.commit_sha }}
+      channel: stable
+    secrets:
+      registry_token: ${{ secrets.MARKETPLACE_PR_TOKEN }}
