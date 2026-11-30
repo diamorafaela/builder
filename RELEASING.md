@@ -16,13 +16,13 @@ Merge commits are ignored. Use a conventional title when squash-merging a pull r
 
 ## Marketplace
 
-After a new release, the workflow calls:
-
-`diamorafaela/marketplace/.github/workflows/publish-release.yml@diamoerp`
+After a new release, a local job checks out the private `diamorafaela/marketplace` repository at `diamoerp`.
+GitHub does not allow this public repository to call a reusable workflow in a private repository.
+The job runs the registry's `tools/add_release.py` script with `MARKETPLACE_PR_TOKEN` access.
 
 It submits the release commit for `builder`, branch `diamoerp`, channel `stable`.
 The registry records the upstream version and the separate `diamoerp_version`.
-The reusable workflow opens a pull request against `apps/builder.json`. Review and merge that pull request to publish the entry.
+The job opens a pull request against `apps/builder.json`. Review and merge that pull request to publish the entry.
 The existing `master` entry remains a separate registry entry.
 
 ## Secrets
