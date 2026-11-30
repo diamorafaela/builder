@@ -49,11 +49,52 @@ jobs:
   publish-marketplace:
     needs: release
     if: github.ref == 'refs/heads/diamoerp' && needs.release.outputs.released == 'true'
-    uses: diamorafaela/marketplace/.github/workflows/publish-release.yml@diamoerp
-    with:
-      app: builder
-      branch: diamoerp
-      commit: ${{ needs.release.outputs.commit_sha }}
-      channel: stable
-    secrets:
-      registry_token: ${{ secrets.MARKETPLACE_PR_TOKEN }}
+    runs-on: ubuntu-22.04
+    concurrency:
+      group: marketplace-${{ github.repository }}-builder-diamoerp
+      cancel-in-progress: false
+    steps:
+      - name: Check out the release commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release.outputs.commit_sha }}
+          path: app
+          persist-credentials: false
+
+      # Public repositories cannot call reusable workflows in private repositories.
+      - name: Check out the private registry
+        uses: actions/checkout@v4
+        with:
+          repository: diamorafaela/marketplace
+          ref: diamoerp
+          token: ${{ secrets.MARKETPLACE_PR_TOKEN }}
+          path: registry
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install registry dependencies
+        run: pip install packaging
+
+      - name: Add the release entry
+        env:
+          APP: builder
+          BRANCH: diamoerp
+          COMMIT: ${{ needs.release.outputs.commit_sha }}
+          CHANNEL: stable
+        run: python3 registry/tools/add_release.py --app-dir app --registry registry
+
+      - name: Open the marketplace pull request
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ secrets.MARKETPLACE_PR_TOKEN }}
+          path: registry
+          base: diamoerp
+          branch: publish/builder-${{ needs.release.outputs.commit_sha }}
+          add-paths: apps/builder.json
+          commit-message: "feat(builder): advertise ${{ needs.release.outputs.commit_sha }}"
+          title: "feat(builder): advertise ${{ needs.release.outputs.commit_sha }}"
+          body: "Automated release published from ${{ github.repository }}@${{ needs.release.outputs.commit_sha }}."
